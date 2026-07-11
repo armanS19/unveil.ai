@@ -3,14 +3,28 @@
  *
  * Holds the only code path that talks to the Claude API. The content script
  * and popup send requests here; the API key never enters page context.
+ * Results are cached per URL for 30 days.
  */
 import { analyzeDocument } from "./analyze";
+import { getCachedAnalysis, setCachedAnalysis, pruneExpired } from "./cache";
 import { getApiKey } from "../shared/storage";
 import type { AnalyzeResponse, BackgroundRequest } from "../shared/types";
 
 async function handleAnalyze(
   request: Extract<BackgroundRequest, { type: "ANALYZE" }>,
 ): Promise<AnalyzeResponse> {
+  if (!request.force) {
+    const cached = await getCachedAnalysis(request.url);
+    if (cached) {
+      return {
+        ok: true,
+        result: cached.result,
+        fromCache: true,
+        analyzedAt: cached.analyzedAt,
+      };
+    }
+  }
+
   const apiKey = await getApiKey();
   if (!apiKey) {
     return {
@@ -19,7 +33,12 @@ async function handleAnalyze(
       message: "Add your Anthropic API key in unveil.ai settings to enable analysis.",
     };
   }
-  return analyzeDocument(apiKey, request.url, request.title, request.text);
+
+  const response = await analyzeDocument(apiKey, request.url, request.title, request.text);
+  if (response.ok) {
+    await setCachedAnalysis(request.url, response.result, response.analyzedAt);
+  }
+  return response;
 }
 
 chrome.runtime.onMessage.addListener(
@@ -32,10 +51,14 @@ chrome.runtime.onMessage.addListener(
         getApiKey().then((key) => sendResponse(key !== null));
         return true;
       case "GET_CACHED":
-        sendResponse(null); // caching lands with the cache module
-        return false;
+        getCachedAnalysis(message.url).then(sendResponse);
+        return true;
       default:
         return false;
     }
   },
 );
+
+chrome.runtime.onInstalled.addListener(() => {
+  void pruneExpired();
+});
