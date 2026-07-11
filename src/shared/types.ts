@@ -40,6 +40,8 @@ export type BackgroundRequest =
       url: string;
       title: string;
       text: string;
+      /** True when the extracted text was cut at the size cap. */
+      truncated?: boolean;
       /** Bypass the cache (popup "re-analyze"). */
       force?: boolean;
     }

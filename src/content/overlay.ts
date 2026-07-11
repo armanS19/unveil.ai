@@ -51,6 +51,10 @@ const OVERLAY_CSS = `
   opacity: 1;
   transform: translateY(0);
 }
+.card.leaving {
+  opacity: 0;
+  transform: translateY(10px);
+}
 .card.bottom-right { right: 20px; bottom: 20px; }
 .card.bottom-left  { left: 20px;  bottom: 20px; }
 .card.top-right    { right: 20px; top: 20px; }
@@ -389,10 +393,24 @@ export class Overlay {
     } catch {
       /* sessionStorage unavailable (sandboxed frame) — dismiss non-persistently */
     }
-    this.host?.remove();
+    const host = this.host;
+    const card = this.card;
     this.host = null;
     this.card = null;
     this.body = null;
+    if (!host || !card) return;
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion) {
+      host.remove();
+      return;
+    }
+    card.classList.remove("visible");
+    card.classList.add("leaving");
+    // transitionend can be swallowed if the tab is backgrounded — keep a fallback.
+    const remove = () => host.remove();
+    card.addEventListener("transitionend", remove, { once: true });
+    window.setTimeout(remove, 400);
   }
 
   private setDocType(label: string) {

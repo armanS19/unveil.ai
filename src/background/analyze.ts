@@ -77,8 +77,13 @@ export async function analyzeDocument(
   url: string,
   title: string,
   text: string,
+  truncated = false,
 ): Promise<AnalyzeResponse> {
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+
+  const truncationNote = truncated
+    ? "\n\n[Note: the document was truncated at the extraction size limit — analyze what is present.]"
+    : "";
 
   try {
     const response = await client.messages.create({
@@ -91,7 +96,7 @@ export async function analyzeDocument(
       messages: [
         {
           role: "user",
-          content: `Page title: ${title}\nURL: ${url}\n\nDocument text:\n\n${text}`,
+          content: `Page title: ${title}\nURL: ${url}\n\nDocument text:\n\n${text}${truncationNote}`,
         },
       ],
     });

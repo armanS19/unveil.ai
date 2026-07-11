@@ -25,6 +25,14 @@ async function handleAnalyze(
     }
   }
 
+  if (request.text.trim().length < 200) {
+    return {
+      ok: false,
+      error: "api_error",
+      message: "There isn’t enough readable text on this page to analyze.",
+    };
+  }
+
   const apiKey = await getApiKey();
   if (!apiKey) {
     return {
@@ -34,7 +42,13 @@ async function handleAnalyze(
     };
   }
 
-  const response = await analyzeDocument(apiKey, request.url, request.title, request.text);
+  const response = await analyzeDocument(
+    apiKey,
+    request.url,
+    request.title,
+    request.text,
+    request.truncated ?? false,
+  );
   if (response.ok) {
     await setCachedAnalysis(request.url, response.result, response.analyzedAt);
   }

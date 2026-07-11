@@ -50,6 +50,7 @@ async function analyzePage(options?: { force?: boolean; showOverlay?: boolean })
     url: location.href,
     title: document.title,
     text: doc.text,
+    truncated: doc.truncated,
     force,
   };
 
