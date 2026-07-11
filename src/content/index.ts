@@ -6,6 +6,7 @@
  *  2. Re-check briefly after load for late-appearing consent modals.
  */
 import { detectLegalPage } from "./detect";
+import { extractDocumentText } from "./extract";
 
 function runDetection(reason: string): boolean {
   const signals = detectLegalPage();
@@ -17,6 +18,14 @@ function runDetection(reason: string): boolean {
     score: signals.score,
     detected: signals.detected,
   });
+  if (signals.detected) {
+    const doc = extractDocumentText();
+    console.log(
+      `[unveil.ai] extracted ${doc.text.length} chars` +
+        (doc.truncated ? ` (truncated from ${doc.sourceLength})` : ""),
+      `\n--- sample ---\n${doc.text.slice(0, 400)}`,
+    );
+  }
   return signals.detected;
 }
 
