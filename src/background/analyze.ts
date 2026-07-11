@@ -9,8 +9,11 @@
  */
 import type { AnalysisResult, AnalyzeResponse, Bullet, Severity } from "../shared/types";
 
-/** Fast + cheap; a ToS scan doesn't need a frontier model. */
-const MODEL = "gemini-2.5-flash";
+/**
+ * Free-tier friendly: flash-lite is the lightest, fastest Gemini model and
+ * carries the most generous free-tier quota — a ToS scan doesn't need more.
+ */
+const MODEL = "gemini-2.5-flash-lite";
 const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 const MAX_BULLETS = 5;
 

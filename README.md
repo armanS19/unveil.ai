@@ -60,7 +60,7 @@ extract main document text
   ▼
 background service worker  ──►  chrome.storage.local cache
   │  cache hit (≤30 days)?  ──►  instant result, no API call
-  │  miss: Gemini API (gemini-2.5-flash) with a structured
+  │  miss: Gemini API (gemini-2.5-flash-lite) with a structured
   │  JSON responseSchema: { concerning, documentType, verdict,
   │  bullets: [{ text, severity: notable|concerning }] }
   │
@@ -94,4 +94,4 @@ Verified against real pages by loading unpacked and checking the console detecti
 
 ## Stack
 
-Manifest V3 · TypeScript (no framework) · Vite + `@crxjs/vite-plugin` · Google Gemini API (`gemini-2.5-flash`, structured JSON output via `responseSchema`), called directly over `fetch` — no SDK, so the bundle stays tiny
+Manifest V3 · TypeScript (no framework) · Vite + `@crxjs/vite-plugin` · Google Gemini API (`gemini-2.5-flash-lite` on the free tier, structured JSON output via `responseSchema`), called directly over `fetch` — no SDK, so the bundle stays tiny
