@@ -1,0 +1,175 @@
+@import "../shared/theme.css";
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: var(--porcelain);
+  font-family: var(--font-ui);
+  color: var(--ink);
+  padding: 32px 16px;
+}
+
+.card {
+  width: min(560px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 28px 32px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--ink);
+  position: relative;
+  flex: none;
+}
+.mark::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 2.5px solid var(--verdigris-light);
+  transform: rotate(45deg);
+}
+
+h1 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+
+.tagline {
+  margin: 1px 0 0;
+  font-size: 12px;
+  color: var(--slate);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+section {
+  padding-top: 20px;
+}
+
+h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+.hint {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--slate);
+  margin: 0 0 16px;
+}
+
+.hint code {
+  font-size: 12px;
+  background: var(--porcelain);
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.hint a {
+  color: var(--verdigris);
+}
+
+.field {
+  display: flex;
+  gap: 8px;
+}
+
+.field input {
+  flex: 1;
+  font: 13px/1.4 ui-monospace, Consolas, monospace;
+  padding: 9px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.field input:focus {
+  outline: none;
+  border-color: var(--verdigris);
+  box-shadow: 0 0 0 3px rgba(62, 124, 116, 0.15);
+}
+
+button {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--slate);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+button.primary {
+  background: var(--verdigris);
+  border-color: var(--verdigris);
+  color: #fff;
+}
+
+button.primary:hover {
+  background: var(--verdigris-deep);
+  border-color: var(--verdigris-deep);
+}
+
+button.ghost {
+  color: var(--slate);
+}
+
+.status {
+  min-height: 18px;
+  font-size: 13px;
+  margin: 12px 0 0;
+  color: var(--verdigris-deep);
+}
+
+.status.error {
+  color: var(--madder);
+}
+
+footer {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+footer p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--slate);
+  line-height: 1.5;
+}

@@ -2,10 +2,56 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>unveil.ai — Settings</title>
+    <script type="module" src="./options.ts"></script>
   </head>
   <body>
-    <p>unveil.ai settings</p>
-    <script type="module" src="./options.ts"></script>
+    <main class="card">
+      <header>
+        <div class="mark" aria-hidden="true"></div>
+        <div>
+          <h1>unveil.ai</h1>
+          <p class="tagline">Settings</p>
+        </div>
+      </header>
+
+      <section>
+        <h2>Anthropic API key</h2>
+        <p class="hint">
+          Analysis runs directly from your browser against the Claude API using
+          your own key. The key is stored in
+          <code>chrome.storage.local</code> on this device only — it is never
+          sent anywhere except <code>api.anthropic.com</code>. Create a key in
+          the
+          <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">Anthropic Console</a>.
+        </p>
+
+        <div class="field">
+          <input
+            id="api-key"
+            type="password"
+            placeholder="sk-ant-…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button id="toggle-visibility" type="button" title="Show / hide">Show</button>
+        </div>
+
+        <div class="actions">
+          <button id="save" type="button" class="primary">Save key</button>
+          <button id="clear" type="button" class="ghost">Remove key</button>
+        </div>
+
+        <p id="status" class="status" role="status"></p>
+      </section>
+
+      <footer>
+        <p>
+          unveil.ai is an informational tool, not legal advice. It never blocks
+          or intercepts your clicks.
+        </p>
+      </footer>
+    </main>
   </body>
 </html>

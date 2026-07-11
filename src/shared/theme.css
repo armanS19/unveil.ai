@@ -1,0 +1,23 @@
+/* unveil.ai design tokens — "ledger & verdigris".
+   Calm, precise, quietly vigilant: ink on porcelain, hairline rules,
+   a single verdigris accent. Severity is marked with diamond glyphs
+   (hollow slate = notable, filled madder = concerning), not traffic lights. */
+
+:root {
+  --ink: #182227;
+  --ink-soft: #33424a;
+  --slate: #5c6b73;
+  --verdigris: #3e7c74;
+  --verdigris-deep: #2f625c;
+  --verdigris-light: #69bead;
+  --porcelain: #f4f7f6;
+  --surface: #ffffff;
+  --hairline: #d9e0de;
+  --madder: #a6472e;
+
+  --font-ui:
+    "Segoe UI", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
+  --radius: 10px;
+  --shadow:
+    0 1px 2px rgba(24, 34, 39, 0.06), 0 8px 28px rgba(24, 34, 39, 0.12);
+}
