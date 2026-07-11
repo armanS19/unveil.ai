@@ -3,9 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <title>unveil.ai</title>
+    <script type="module" src="./popup.ts"></script>
   </head>
   <body>
-    <p>unveil.ai</p>
-    <script type="module" src="./popup.ts"></script>
+    <header>
+      <div class="mark" aria-hidden="true"></div>
+      <span class="wordmark">unveil.ai</span>
+      <span id="doc-type" class="doc-type"></span>
+      <button id="settings" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
+    </header>
+
+    <main id="body">
+      <p class="muted">Checking this page…</p>
+    </main>
+
+    <footer>
+      <span>Informational only — not legal advice.</span>
+      <span id="footer-right"></span>
+    </footer>
   </body>
 </html>
