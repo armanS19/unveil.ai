@@ -44,7 +44,8 @@ export type BackgroundRequest =
       force?: boolean;
     }
   | { type: "GET_CACHED"; url: string }
-  | { type: "HAS_API_KEY" };
+  | { type: "HAS_API_KEY" }
+  | { type: "OPEN_OPTIONS" };
 
 export type AnalyzeResponse =
   | { ok: true; result: AnalysisResult; fromCache: boolean; analyzedAt: number }

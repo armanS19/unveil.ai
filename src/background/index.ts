@@ -53,6 +53,10 @@ chrome.runtime.onMessage.addListener(
       case "GET_CACHED":
         getCachedAnalysis(message.url).then(sendResponse);
         return true;
+      case "OPEN_OPTIONS":
+        chrome.runtime.openOptionsPage();
+        sendResponse(true);
+        return false;
       default:
         return false;
     }
