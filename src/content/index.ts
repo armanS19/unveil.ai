@@ -7,6 +7,29 @@
  */
 import { detectLegalPage } from "./detect";
 import { extractDocumentText } from "./extract";
+import type { AnalyzeResponse, BackgroundRequest } from "../shared/types";
+
+let analysisStarted = false;
+
+async function analyzePage() {
+  if (analysisStarted) return;
+  analysisStarted = true;
+
+  const doc = extractDocumentText();
+  console.log(
+    `[unveil.ai] extracted ${doc.text.length} chars` +
+      (doc.truncated ? ` (truncated from ${doc.sourceLength})` : ""),
+  );
+
+  const request: BackgroundRequest = {
+    type: "ANALYZE",
+    url: location.href,
+    title: document.title,
+    text: doc.text,
+  };
+  const response = (await chrome.runtime.sendMessage(request)) as AnalyzeResponse;
+  console.log("[unveil.ai] analysis", response);
+}
 
 function runDetection(reason: string): boolean {
   const signals = detectLegalPage();
@@ -18,14 +41,7 @@ function runDetection(reason: string): boolean {
     score: signals.score,
     detected: signals.detected,
   });
-  if (signals.detected) {
-    const doc = extractDocumentText();
-    console.log(
-      `[unveil.ai] extracted ${doc.text.length} chars` +
-        (doc.truncated ? ` (truncated from ${doc.sourceLength})` : ""),
-      `\n--- sample ---\n${doc.text.slice(0, 400)}`,
-    );
-  }
+  if (signals.detected) void analyzePage();
   return signals.detected;
 }
 
