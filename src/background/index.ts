@@ -1,7 +1,7 @@
 /**
  * unveil.ai background service worker — message router.
  *
- * Holds the only code path that talks to the Claude API. The content script
+ * Holds the only code path that talks to the Gemini API. The content script
  * and popup send requests here; the API key never enters page context.
  * Results are cached per URL for 30 days.
  */
@@ -38,7 +38,7 @@ async function handleAnalyze(
     return {
       ok: false,
       error: "no_api_key",
-      message: "Add your Anthropic API key in unveil.ai settings to enable analysis.",
+      message: "Add your Google Gemini API key in unveil.ai settings to enable analysis.",
     };
   }
 

@@ -1,4 +1,4 @@
-/** unveil.ai options page — stores the user's Anthropic API key locally. */
+/** unveil.ai options page — stores the user's Google Gemini API key locally. */
 import "./options.css";
 import { getApiKey, setApiKey, clearApiKey } from "../shared/storage";
 
@@ -33,8 +33,8 @@ saveBtn.addEventListener("click", async () => {
     showStatus("Enter a key first.", true);
     return;
   }
-  if (!key.startsWith("sk-ant-")) {
-    showStatus('That doesn’t look like an Anthropic key (expected "sk-ant-…").', true);
+  if (!key.startsWith("AIza")) {
+    showStatus('That doesn’t look like a Gemini key (expected "AIza…").', true);
     return;
   }
   await setApiKey(key);

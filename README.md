@@ -12,17 +12,17 @@ Calm, precise, dismissible. It never blocks or intercepts your click — it just
 
 ## Privacy
 
-- The only data that ever leaves your browser is **the text of the legal document you're viewing** (plus its page title and URL), sent directly to the Anthropic API for analysis.
+- The only data that ever leaves your browser is **the text of the legal document you're viewing** (plus its page title and URL), sent directly to the Google Gemini API for analysis.
 - There is **no backend**. Nothing is collected, logged, or transmitted to us — there is no "us" to transmit to.
 - Analysis results are cached in `chrome.storage.local` **on your device** for 30 days so revisiting a page is instant and free.
-- The extension requests the minimum permissions: `storage` (key + cache) and host access to `api.anthropic.com`.
+- The extension requests the minimum permissions: `storage` (key + cache) and host access to `generativelanguage.googleapis.com`.
 
 ## API key handling
 
-You bring your own Anthropic API key (create one in the [Anthropic Console](https://console.anthropic.com/settings/keys)) and paste it into the extension's settings page once.
+You bring your own Google Gemini API key (create a free one in [Google AI Studio](https://aistudio.google.com/apikey)) and paste it into the extension's settings page once.
 
 - Stored in `chrome.storage.local`, on this device only.
-- Never hardcoded, never bundled, never transmitted anywhere except directly to `api.anthropic.com`.
+- Never hardcoded, never bundled, never transmitted anywhere except directly to `generativelanguage.googleapis.com`.
 - Only the background service worker touches the key — it never enters page context.
 
 For a prototype, bring-your-own-key is the honest architecture: a shared key would require a backend with billing and abuse protection (see "At scale" below).
@@ -60,8 +60,8 @@ extract main document text
   ▼
 background service worker  ──►  chrome.storage.local cache
   │  cache hit (≤30 days)?  ──►  instant result, no API call
-  │  miss: Claude API (claude-haiku-4-5) with a structured
-  │  JSON schema: { concerning, documentType, verdict,
+  │  miss: Gemini API (gemini-2.5-flash) with a structured
+  │  JSON responseSchema: { concerning, documentType, verdict,
   │  bullets: [{ text, severity: notable|concerning }] }
   │
   ▼
@@ -78,7 +78,7 @@ Key decisions:
 
 ## What I'd do differently at scale
 
-- **A lightweight backend proxy** so users don't need their own API key — with per-user rate limiting, usage caps, and abuse protection (the reasons it's out of scope for a prototype).
+- **A lightweight backend proxy** so users don't need their own API key — with per-user rate limiting, usage caps, and abuse protection (the reasons a shared key is out of scope for a prototype).
 - **A shared community cache** of analyses for popular ToS pages (most people agree to the same hundred documents), with licensing/consent questions answered first.
 - **Accuracy benchmarking** — a labeled test set of known-bad clauses to measure recall/precision per model and prompt revision, instead of anecdotal spot checks.
 - **Change tracking** — "this company's terms changed since you last agreed," which needs durable storage and diffing.
@@ -94,4 +94,4 @@ Verified against real pages by loading unpacked and checking the console detecti
 
 ## Stack
 
-Manifest V3 · TypeScript (no framework) · Vite + `@crxjs/vite-plugin` · `@anthropic-ai/sdk` (Claude Haiku 4.5, structured outputs)
+Manifest V3 · TypeScript (no framework) · Vite + `@crxjs/vite-plugin` · Google Gemini API (`gemini-2.5-flash`, structured JSON output via `responseSchema`), called directly over `fetch` — no SDK, so the bundle stays tiny

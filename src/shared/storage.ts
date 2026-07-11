@@ -1,6 +1,6 @@
 /** Thin wrappers around chrome.storage.local for the API key. */
 
-const API_KEY_STORAGE_KEY = "anthropicApiKey";
+const API_KEY_STORAGE_KEY = "geminiApiKey";
 
 export async function getApiKey(): Promise<string | null> {
   const record = await chrome.storage.local.get(API_KEY_STORAGE_KEY);

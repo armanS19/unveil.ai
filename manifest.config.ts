@@ -13,7 +13,7 @@ export default defineManifest({
     "128": "public/icons/icon128.png",
   },
   permissions: ["storage"],
-  host_permissions: ["https://api.anthropic.com/*"],
+  host_permissions: ["https://generativelanguage.googleapis.com/*"],
   background: {
     service_worker: "src/background/index.ts",
     type: "module",

@@ -53,7 +53,7 @@ function renderUnavailable() {
 function renderNoKey() {
   clear();
   body.appendChild(
-    el("p", "muted", "Add your Anthropic API key to enable analysis."),
+    el("p", "muted", "Add your Google Gemini API key to enable analysis."),
   );
   const actions = el("div", "actions");
   const btn = el("button", "primary", "Open settings");

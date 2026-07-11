@@ -1,15 +1,17 @@
 /**
- * Claude API analysis of an extracted legal document.
+ * Google Gemini analysis of an extracted legal document.
  *
  * Runs entirely client-side from the extension's service worker with the
- * user's own API key (`dangerouslyAllowBrowser` is intentional: there is no
- * backend, and the key never leaves the device except to api.anthropic.com).
+ * user's own Gemini API key, calling the Generative Language REST API
+ * directly (no SDK — keeps the extension bundle small and sidesteps any
+ * service-worker compatibility surprises). The key never leaves the device
+ * except to generativelanguage.googleapis.com.
  */
-import Anthropic from "@anthropic-ai/sdk";
 import type { AnalysisResult, AnalyzeResponse, Bullet, Severity } from "../shared/types";
 
 /** Fast + cheap; a ToS scan doesn't need a frontier model. */
-const MODEL = "claude-haiku-4-5-20251001";
+const MODEL = "gemini-2.5-flash";
+const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 const MAX_BULLETS = 5;
 
 const SYSTEM_PROMPT = `You are unveil.ai, a careful consumer-rights reviewer of legal documents (terms of service, privacy policies, EULAs, user agreements). You receive text extracted from a web page and surface only the genuinely concerning clauses — the things a reasonable person would want to know before clicking "I agree".
@@ -33,28 +35,38 @@ Rules:
 - documentType is a short label such as "terms of service" or "privacy policy".
 - If the text is not actually a legal document, return concerning=false and documentType="not a legal document".`;
 
+/** Gemini responseSchema — OpenAPI subset, uppercase Type enum, no additionalProperties. */
 const RESULT_SCHEMA = {
-  type: "object",
+  type: "OBJECT",
   properties: {
-    concerning: { type: "boolean" },
-    documentType: { type: "string" },
-    verdict: { type: "string" },
+    concerning: { type: "BOOLEAN" },
+    documentType: { type: "STRING" },
+    verdict: { type: "STRING" },
     bullets: {
-      type: "array",
+      type: "ARRAY",
       items: {
-        type: "object",
+        type: "OBJECT",
         properties: {
-          text: { type: "string" },
-          severity: { type: "string", enum: ["notable", "concerning"] },
+          text: { type: "STRING" },
+          severity: { type: "STRING", enum: ["notable", "concerning"] },
         },
         required: ["text", "severity"],
-        additionalProperties: false,
+        propertyOrdering: ["severity", "text"],
       },
     },
   },
   required: ["concerning", "documentType", "verdict", "bullets"],
-  additionalProperties: false,
+  propertyOrdering: ["concerning", "documentType", "verdict", "bullets"],
 } as const;
+
+interface GeminiResponse {
+  candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
+  promptFeedback?: { blockReason?: string };
+}
+
+interface GeminiError {
+  error?: { code?: number; message?: string; status?: string };
+}
 
 function sanitize(raw: AnalysisResult): AnalysisResult {
   const bullets: Bullet[] = (raw.bullets ?? [])
@@ -79,62 +91,105 @@ export async function analyzeDocument(
   text: string,
   truncated = false,
 ): Promise<AnalyzeResponse> {
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
-
   const truncationNote = truncated
     ? "\n\n[Note: the document was truncated at the extraction size limit — analyze what is present.]"
     : "";
 
-  try {
-    const response = await client.messages.create({
-      model: MODEL,
-      max_tokens: 1024,
-      system: SYSTEM_PROMPT,
-      output_config: {
-        format: { type: "json_schema", schema: RESULT_SCHEMA },
+  const body = {
+    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    contents: [
+      {
+        role: "user",
+        parts: [
+          {
+            text: `Page title: ${title}\nURL: ${url}\n\nDocument text:\n\n${text}${truncationNote}`,
+          },
+        ],
       },
-      messages: [
-        {
-          role: "user",
-          content: `Page title: ${title}\nURL: ${url}\n\nDocument text:\n\n${text}${truncationNote}`,
-        },
-      ],
+    ],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: RESULT_SCHEMA,
+      maxOutputTokens: 2048,
+      temperature: 0,
+      // This is structured extraction, not reasoning — disable thinking so
+      // it stays fast/cheap and thinking tokens can't crowd out the answer.
+      thinkingConfig: { thinkingBudget: 0 },
+    },
+  };
+
+  let response: Response;
+  try {
+    response = await fetch(`${ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
     });
+  } catch {
+    return {
+      ok: false,
+      error: "network_error",
+      message: "Couldn’t reach the Gemini API. Check your connection.",
+    };
+  }
 
-    const textBlock = response.content.find((b) => b.type === "text");
-    if (!textBlock || response.stop_reason === "refusal") {
-      return {
-        ok: false,
-        error: "api_error",
-        message: "The model returned no analysis for this document.",
-      };
+  if (!response.ok) {
+    let apiMessage = "";
+    try {
+      const errBody = (await response.json()) as GeminiError;
+      apiMessage = errBody.error?.message ?? "";
+    } catch {
+      /* non-JSON error body */
     }
-
-    const result = sanitize(JSON.parse(textBlock.text) as AnalysisResult);
-    return { ok: true, result, fromCache: false, analyzedAt: Date.now() };
-  } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError) {
-      return {
-        ok: false,
-        error: "auth_error",
-        message: "The API key was rejected. Check it in unveil.ai settings.",
-      };
-    }
-    if (err instanceof Anthropic.RateLimitError) {
+    if (response.status === 429) {
       return {
         ok: false,
         error: "rate_limited",
         message: "Rate limited by the API. Try again in a minute.",
       };
     }
-    if (err instanceof Anthropic.APIConnectionError) {
+    if (response.status === 403 || (response.status === 400 && /api[\s_]?key/i.test(apiMessage))) {
       return {
         ok: false,
-        error: "network_error",
-        message: "Couldn’t reach the Claude API. Check your connection.",
+        error: "auth_error",
+        message: "The API key was rejected. Check it in unveil.ai settings.",
       };
     }
-    const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: "api_error", message };
+    return {
+      ok: false,
+      error: "api_error",
+      message: apiMessage || `Gemini API error (${response.status}).`,
+    };
+  }
+
+  let data: GeminiResponse;
+  try {
+    data = (await response.json()) as GeminiResponse;
+  } catch {
+    return {
+      ok: false,
+      error: "api_error",
+      message: "The Gemini API returned an unreadable response.",
+    };
+  }
+
+  const partText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (data.promptFeedback?.blockReason || !partText) {
+    return {
+      ok: false,
+      error: "api_error",
+      message: "The model returned no analysis for this document.",
+    };
+  }
+
+  try {
+    const result = sanitize(JSON.parse(partText) as AnalysisResult);
+    return { ok: true, result, fromCache: false, analyzedAt: Date.now() };
+  } catch {
+    return {
+      ok: false,
+      error: "api_error",
+      message: "The model’s response wasn’t valid JSON.",
+    };
   }
 }
