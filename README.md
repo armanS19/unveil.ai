@@ -1,42 +1,89 @@
 # unveil.ai
 
-A Chrome extension that notices when you're on a Terms of Service or Privacy Policy page — or about to click "I agree" — reads the document, and quietly surfaces the clauses that actually matter: data selling, forced arbitration, auto-renewal traps, content ownership grabs, broad liability waivers.
+**See what you're agreeing to before you click "I agree"**
 
-Calm, precise, dismissible. It never blocks or intercepts your click — it just makes sure you saw what you were agreeing to.
+[![Manifest V3](https://img.shields.io/badge/Manifest-V3-black?style=flat-square&logo=googlechrome)](https://developer.chrome.com/docs/extensions/mv3/intro/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
+[![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite)](https://vitejs.dev/)
+[![Gemini](https://img.shields.io/badge/Google%20Gemini-2.5%20Flash%20Lite-4285F4?style=flat-square&logo=googlegemini)](https://ai.google.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE)
 
-## What this is / isn't
+<!-- TODO: Add demo screenshot or GIF here -->
+<!-- ![unveil.ai Demo](./public/demo.gif) -->
 
-**It is** an informational tool that helps you notice concerning clauses faster than skimming forty pages of legalese. Each finding is one plain-English sentence with a severity marker (◇ *notable* / ◆ *concerning*), and a benign document is reported as benign — the extension doesn't manufacture concerns to seem useful.
+## About
 
-**It is not** legal advice, and it doesn't replace reading the actual document for anything important. LLM analysis can miss subtle clauses or occasionally flag something that turns out to be standard. Treat it as a well-read friend pointing at paragraphs, not a lawyer.
+unveil.ai is a Chrome extension that notices when you're on a Terms of Service or Privacy Policy page — or about to click "I agree" — reads the document, and quietly surfaces the clauses that actually matter: data selling, forced arbitration, auto-renewal traps, content ownership grabs, broad liability waivers. Calm, precise, dismissible. It never blocks or intercepts your click; it just makes sure you saw what you were agreeing to.
 
-## Privacy
+**What this is / isn't:** it's an informational tool that helps you notice concerning clauses faster than skimming forty pages of legalese — not legal advice, and not a replacement for reading the actual document when it matters. A benign document is reported as benign; it doesn't manufacture concerns to seem useful.
 
-- The only data that ever leaves your browser is **the text of the legal document you're viewing** (plus its page title and URL), sent directly to the Google Gemini API for analysis.
-- There is **no backend**. Nothing is collected, logged, or transmitted to us — there is no "us" to transmit to.
-- Analysis results are cached in `chrome.storage.local` **on your device** for 30 days so revisiting a page is instant and free.
-- The extension requests the minimum permissions: `storage` (key + cache) and host access to `generativelanguage.googleapis.com`.
+## Features
 
-## API key handling
+- **Layered Page Detection** - Combines URL patterns, "I agree" button proximity, and legal-text shape so it fires on real ToS/privacy pages, not cookie banners
+- **Plain-English Clause Analysis** - AI reads the document and surfaces 3-5 genuinely concerning clauses, each a single sentence a non-lawyer instantly understands
+- **Considered Severity Marking** - Findings are marked *notable* or *concerning* with a quiet diamond glyph, not an alarmist red/yellow/green
+- **Inline Overlay** - A calm, dismissible card appears near the detected agree button, never covering it, respecting `prefers-reduced-motion`
+- **Toolbar Popup** - Manual fallback trigger with the same result, plus "Analyze anyway" and "Re-analyze"
+- **Local Result Caching** - Results are cached per URL for 30 days, so revisiting a page is instant and free
 
-You bring your own Google Gemini API key (create a free one in [Google AI Studio](https://aistudio.google.com/apikey)) and paste it into the extension's settings page once.
+## Tech Stack
 
-- Stored in `chrome.storage.local`, on this device only.
-- Never hardcoded, never bundled, never transmitted anywhere except directly to `generativelanguage.googleapis.com`.
-- Only the background service worker touches the key — it never enters page context.
+| Category | Technologies |
+|----------|-------------|
+| Platform | Chrome Extension, Manifest V3 |
+| Language | TypeScript (no framework) |
+| Build | Vite, `@crxjs/vite-plugin` |
+| Content extraction | DOM heuristics (`document.body.innerText`, semantic containers) |
+| AI | Google Gemini (`gemini-2.5-flash-lite`, free tier, structured JSON output) |
+| Storage | `chrome.storage.local` (API key + 30-day result cache) |
 
-For a prototype, bring-your-own-key is the honest architecture: a shared key would require a backend with billing and abuse protection (see "At scale" below).
+## Getting Started
 
-## Install (unpacked)
+### Prerequisites
 
-```sh
+- Node.js 18+
+- npm
+- A free Google Gemini API key
+
+### Installation
+
+1. Clone the repository:
+```bash
+git clone https://github.com/armanS19/unveil.ai.git
+cd unveil.ai
+```
+
+2. Install dependencies:
+```bash
 npm install
+```
+
+3. Build the extension:
+```bash
 npm run build
 ```
 
-Then in Chrome: `chrome://extensions` → enable **Developer mode** → **Load unpacked** → select the `dist/` folder. Open the extension's options page and save your API key.
+4. Load it in Chrome: go to `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `dist/` folder.
+
+5. Open the extension's options page and paste your Gemini API key (see below).
 
 `npm run dev` gives a hot-reloading dev build via `@crxjs/vite-plugin`.
+
+## API Key Setup
+
+unveil.ai has no backend — you bring your own free Google Gemini API key, entered once via the extension's settings page.
+
+1. Create a key at [Google AI Studio](https://aistudio.google.com/apikey) (free tier, no billing required).
+2. Open the unveil.ai options page and paste it in.
+
+The key is stored in `chrome.storage.local` on your device only. It is never hardcoded, bundled, or transmitted anywhere except directly to `generativelanguage.googleapis.com`, and only the background service worker ever touches it.
+
+## Privacy
+
+- The only data that leaves your browser is the text of the legal document you're viewing (plus its page title and URL), sent directly to the Gemini API for analysis.
+- There is no backend — nothing is collected, logged, or transmitted to anyone else.
+- Analysis results are cached locally for 30 days so repeat visits cost nothing.
+- Permissions are minimal: `storage`, and host access to `generativelanguage.googleapis.com`.
 
 ## Architecture
 
@@ -72,26 +119,32 @@ toolbar popup (manual fallback: status, "Analyze anyway", re-analyze)
 Key decisions:
 
 - **Layered heuristics instead of one signal** — URL matching alone flags privacy *settings* pages; button detection alone flags every cookie banner. Requiring two signals (or one very strong text signal) cuts both false positives and false negatives without an ML classifier.
-- **Cache keyed by normalized URL with a 30-day expiry** — ToS pages change rarely, so stale-result risk is low and the API cost of revisits drops to zero. "Re-analyze" in the popup bypasses the cache.
+- **Cache keyed by normalized URL with a 30-day expiry** — ToS pages change rarely, so stale-result risk is low and the API cost of revisits drops to zero.
 - **Structured outputs, not prompt-and-pray** — the model is constrained to a JSON schema, so the UI never parses free text.
 - **Never interferes with the click** — the overlay positions itself away from the detected agree button, is one click to dismiss, and respects `prefers-reduced-motion`.
 
-## What I'd do differently at scale
+## Project Structure
 
-- **A lightweight backend proxy** so users don't need their own API key — with per-user rate limiting, usage caps, and abuse protection (the reasons a shared key is out of scope for a prototype).
-- **A shared community cache** of analyses for popular ToS pages (most people agree to the same hundred documents), with licensing/consent questions answered first.
-- **Accuracy benchmarking** — a labeled test set of known-bad clauses to measure recall/precision per model and prompt revision, instead of anecdotal spot checks.
-- **Change tracking** — "this company's terms changed since you last agreed," which needs durable storage and diffing.
-- Multi-language support and Chrome Web Store review hardening.
+```
+unveil.ai/
+├── src/
+│   ├── background/   # Service worker: Gemini API calls, message routing, cache
+│   ├── content/       # Detection, extraction, and inline overlay
+│   ├── options/       # Settings page (API key management)
+│   ├── popup/         # Toolbar popup UI
+│   └── shared/        # Shared types, storage helpers, design tokens
+├── manifest.config.ts # Manifest V3 definition (@crxjs/vite-plugin)
+└── public/            # Icons and static assets
+```
 
-## Testing notes
+## What I'd Do Differently at Scale
 
-Verified against real pages by loading unpacked and checking the console detection logs (`[unveil.ai] detection`), then the overlay:
+- A lightweight backend proxy so users don't need their own API key, with per-user rate limiting and abuse protection
+- A shared community cache of analyses for popular ToS pages, with licensing/consent questions answered first
+- Accuracy benchmarking against a labeled test set of known-bad clauses
+- Change tracking — "this company's terms changed since you last agreed"
+- Multi-language support and Chrome Web Store review hardening
 
-- a major streaming service's Terms of Use (URL + strong text shape → detected)
-- a SaaS signup page with an "I agree to the Terms" checkbox (button + weak text → detected)
-- a documentation site and a news article (no signals → silent, no API call)
+## License
 
-## Stack
-
-Manifest V3 · TypeScript (no framework) · Vite + `@crxjs/vite-plugin` · Google Gemini API (`gemini-2.5-flash-lite` on the free tier, structured JSON output via `responseSchema`), called directly over `fetch` — no SDK, so the bundle stays tiny
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
