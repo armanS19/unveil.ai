@@ -5,11 +5,12 @@
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-black?style=flat-square&logo=googlechrome)](https://developer.chrome.com/docs/extensions/mv3/intro/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite)](https://vitejs.dev/)
-[![Gemini](https://img.shields.io/badge/Google%20Gemini-2.5%20Flash%20Lite-4285F4?style=flat-square&logo=googlegemini)](https://ai.google.dev/)
+[![Gemini](https://img.shields.io/badge/Google%20Gemini-Flash--Lite-4285F4?style=flat-square&logo=googlegemini)](https://ai.google.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE)
 
-<!-- TODO: Add demo screenshot or GIF here -->
-<!-- ![unveil.ai Demo](./public/demo.gif) -->
+![The unveil.ai overlay beside a terms of service page. It lists three concerning clauses, with one open to show its quoted wording.](docs/overlay.png)
+
+*Sample document and findings.*
 
 ## About
 
@@ -19,12 +20,13 @@ unveil.ai is a Chrome extension that notices when you're on a Terms of Service o
 
 ## Features
 
-- **Layered Page Detection** - Combines URL patterns, "I agree" button proximity, and legal-text shape so it fires on real ToS/privacy pages, not cookie banners
-- **Plain-English Clause Analysis** - AI reads the document and surfaces 3-5 genuinely concerning clauses, each a single sentence a non-lawyer instantly understands
-- **Considered Severity Marking** - Findings are marked *notable* or *concerning* with a quiet diamond glyph, not an alarmist red/yellow/green
-- **Inline Overlay** - A calm, dismissible card appears near the detected agree button, never covering it, respecting `prefers-reduced-motion`
-- **Toolbar Popup** - Manual fallback trigger with the same result, plus "Analyze anyway" and "Re-analyze"
-- **Local Result Caching** - Results are cached per URL for 30 days, so revisiting a page is instant and free
+- **Finds legal pages on its own.** Combines legal wording with the URL, title and "I agree" buttons. Text is only ever sent when the page itself contains legal wording, so cookie banners and account settings pages don't trigger it.
+- **Shows its evidence.** Each finding is one plain sentence plus the clause's exact wording. Quotes are checked against the document, and "Show in page" jumps to the clause and marks it.
+- **Two clear risk levels.** *Concerning* and *Worth knowing*, told apart by shape, word and colour.
+- **Overlay that stays out of the way.** Keeps clear of the agree button, minimizes to a small pill, and works from the keyboard.
+- **Popup for manual control.** Review a page that wasn't detected, or run a review again.
+- **Asks first, if you prefer.** Automatic review can be turned off in settings.
+- **Saves results for 30 days.** Going back to a document is instant, and an edited document is always reviewed again.
 
 ## Tech Stack
 
@@ -33,15 +35,16 @@ unveil.ai is a Chrome extension that notices when you're on a Terms of Service o
 | Platform | Chrome Extension, Manifest V3 |
 | Language | TypeScript (no framework) |
 | Build | Vite, `@crxjs/vite-plugin` |
-| Content extraction | DOM heuristics (`document.body.innerText`, semantic containers) |
-| AI | Google Gemini (`gemini-2.5-flash-lite`, free tier, structured JSON output) |
+| Content extraction | DOM walk that skips menus and footers but keeps collapsed sections |
+| AI | Google Gemini (`gemini-2.5-flash-lite`, falling back to `gemini-3.5-flash-lite`), structured JSON output |
+| Tests | Vitest (unit), Playwright (the built extension in Chromium), type-aware ESLint |
 | Storage | `chrome.storage.local` (API key + 30-day result cache) |
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22.13+
 - npm
 - A free Google Gemini API key
 
@@ -69,6 +72,19 @@ npm run build
 
 `npm run dev` gives a hot-reloading dev build via `@crxjs/vite-plugin`.
 
+### Checks
+
+```bash
+npm run lint
+npm run typecheck
+npm test                          # unit tests
+npx playwright install chromium   # once
+npm run build && npm run test:e2e # browser tests against dist/
+npm run check                     # all of the above
+```
+
+Tests never call the real Gemini API or real websites.
+
 ## API Key Setup
 
 unveil.ai has no backend — you bring your own free Google Gemini API key, entered once via the extension's settings page.
@@ -76,14 +92,17 @@ unveil.ai has no backend — you bring your own free Google Gemini API key, ente
 1. Create a key at [Google AI Studio](https://aistudio.google.com/apikey) (free tier, no billing required).
 2. Open the unveil.ai options page and paste it in.
 
-The key is stored in `chrome.storage.local` on your device only. It is never hardcoded, bundled, or transmitted anywhere except directly to `generativelanguage.googleapis.com`, and only the background service worker ever touches it.
+Both of Google's key formats work (`AIza…` and the newer `AQ.…`). The settings page checks the key with Google when you save it.
+
+The key is stored, unencrypted, in `chrome.storage.local` on your device. It is sent only to `generativelanguage.googleapis.com`, in a request header, and storage is locked so that code running in web pages can't read it.
 
 ## Privacy
 
-- The only data that leaves your browser is the text of the legal document you're viewing (plus its page title and URL), sent directly to the Gemini API for analysis.
-- There is no backend — nothing is collected, logged, or transmitted to anyone else.
-- Analysis results are cached locally for 30 days so repeat visits cost nothing.
-- Permissions are minimal: `storage`, and host access to `generativelanguage.googleapis.com`.
+- When a page is reviewed, its text, title and address (without the query string) go straight from your browser to the Gemini API. There is no unveil.ai server.
+- By default this happens as soon as a legal document is detected. Turn off automatic review in settings to be asked first.
+- Google's terms for your key apply to that text. On the free tier, Google may use it to improve its products.
+- Saved results are keyed by a hash of the document. The pages you visit are not recorded.
+- Permissions: `storage`, access to `generativelanguage.googleapis.com`, and a content script on all sites. The last one is broad, and Chrome warns about it at install. It is what makes automatic detection possible.
 
 ## Architecture
 
@@ -91,37 +110,33 @@ The key is stored in `chrome.storage.local` on your device only. It is never har
 User visits a page
   │
   ▼
-content script (document_idle)
-  │  layered detection — no single weak signal fires alone:
-  │    URL pattern (terms|privacy|tos|legal…)      → 2 pts
-  │    visible "I agree"/"Accept" button           → 2 pts
-  │    legal text shape (length + phrase density)  → 1–3 pts
-  │  detected when score ≥ 3; consent modals caught by a
-  │  short-lived MutationObserver after page load
+content script                                   src/content
+  │  detect.ts   legal wording (required)        1–3 pts
+  │              + URL / title / agree button    2 pts each
+  │              detected at 3 or more; rechecks while a page is
+  │              still rendering and after in-app navigation
+  │  extract.ts  document text, up to 200K characters
   │
+  │  { type: "ANALYZE", text, … }
   ▼
-extract main document text
-  │  <main>/<article>/densest block heuristic, normalized,
-  │  capped at 48K chars
+service worker                                   src/background
+  │  cache.ts    seen this exact text in 30 days? ──► saved result
+  │  analyze.ts  Gemini request: timeout, retry, model fallback
+  │  parse.ts    validate the answer, verify quotes, or fail
   │
+  │  { ok: true, result } or { ok: false, error }
   ▼
-background service worker  ──►  chrome.storage.local cache
-  │  cache hit (≤30 days)?  ──►  instant result, no API call
-  │  miss: Gemini API (gemini-2.5-flash-lite) with a structured
-  │  JSON responseSchema: { concerning, documentType, verdict,
-  │  bullets: [{ text, severity: notable|concerning }] }
-  │
-  ▼
-inline overlay (shadow DOM, near the agree button, never covering it)
-toolbar popup (manual fallback: status, "Analyze anyway", re-analyze)
+overlay (closed shadow root)  and  popup         src/shared/views.ts
+     both draw the same loading, result and error views
 ```
 
 Key decisions:
 
-- **Layered heuristics instead of one signal** — URL matching alone flags privacy *settings* pages; button detection alone flags every cookie banner. Requiring two signals (or one very strong text signal) cuts both false positives and false negatives without an ML classifier.
-- **Cache keyed by normalized URL with a 30-day expiry** — ToS pages change rarely, so stale-result risk is low and the API cost of revisits drops to zero.
-- **Structured outputs, not prompt-and-pray** — the model is constrained to a JSON schema, so the UI never parses free text.
-- **Never interferes with the click** — the overlay positions itself away from the detected agree button, is one click to dismiss, and respects `prefers-reduced-motion`.
+- **Never reassure by accident.** A missing or malformed answer becomes an error, not "nothing found". If a document was too long to read in full, the result says so.
+- **Quotes are verified, not trusted.** A quote is shown only if that wording is really in the document. This catches one kind of model mistake; the explanation beside it can still be wrong.
+- **Cache by content, not address.** Hashing the text means changed terms can't show an old result, and no browsing record is stored. The cost is an extra request if a page's text varies between visits.
+- **The document is untrusted input.** It is wrapped and labelled as data in the prompt, and model output is only ever inserted as text. This reduces prompt injection but can't rule it out.
+- **Every failure has a code.** The service worker reports codes and `shared/errors.ts` holds the wording and next step for each, so nothing ends in an endless spinner.
 
 ## Project Structure
 
@@ -132,10 +147,19 @@ unveil.ai/
 │   ├── content/       # Detection, extraction, and inline overlay
 │   ├── options/       # Settings page (API key management)
 │   ├── popup/         # Toolbar popup UI
-│   └── shared/        # Shared types, storage helpers, design tokens
+│   └── shared/        # Types, storage, error copy, shared views, design tokens
+├── tests/
+│   ├── unit/          # Vitest
+│   └── e2e/           # Playwright, running the built extension
 ├── manifest.config.ts # Manifest V3 definition (@crxjs/vite-plugin)
 └── public/            # Icons and static assets
 ```
+
+## Known Limits
+
+- English only: detection looks for English legal phrases.
+- PDFs, and documents inside frames or shadow DOM, can't be read.
+- Findings come from a language model. It can miss clauses or misjudge them, and accuracy hasn't been measured yet.
 
 ## What I'd Do Differently at Scale
 

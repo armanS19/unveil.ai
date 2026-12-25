@@ -1,23 +1,312 @@
-/* unveil.ai design tokens — "ledger & verdigris".
-   Calm, precise, quietly vigilant: ink on porcelain, hairline rules,
-   a single verdigris accent. Severity is marked with diamond glyphs
-   (hollow slate = notable, filled madder = concerning), not traffic lights. */
+/* unveil.ai design system, shared by the popup, the overlay and settings.
 
-:root {
-  --ink: #182227;
-  --ink-soft: #33424a;
-  --slate: #5c6b73;
-  --verdigris: #3e7c74;
-  --verdigris-deep: #2f625c;
-  --verdigris-light: #69bead;
-  --porcelain: #f4f7f6;
-  --surface: #ffffff;
-  --hairline: #d9e0de;
-  --madder: #a6472e;
+   Two voices: the product speaks in the system sans; the document speaks in a
+   serif, and only ever in quotes. Risk is always shown three ways at once —
+   shape, word and colour — so it never depends on colour vision:
+     filled diamond  madder     Concerning
+     hollow diamond  slate      Worth knowing
+     filled diamond  verdigris  Nothing found
 
-  --font-ui:
-    "Segoe UI", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
-  --radius: 10px;
-  --shadow:
-    0 1px 2px rgba(24, 34, 39, 0.06), 0 8px 28px rgba(24, 34, 39, 0.12);
+   Spacing steps: 4 8 12 16 24. Type sizes: 12 13 15 (20 in settings). */
+
+:root,
+:host {
+  color-scheme: light dark;
+
+  --surface: light-dark(#ffffff, #182024);
+  --wash: light-dark(#f3f6f5, #212b30);
+  --line: light-dark(#dde4e2, #313d43);
+  --ink: light-dark(#182227, #eaf0ee);
+  --ink-soft: light-dark(#4c5b62, #a9b7ba);
+
+  --accent: light-dark(#2f6a62, #7cc9ba);
+  --accent-hover: light-dark(#255650, #97d8cb);
+  --on-accent: light-dark(#ffffff, #12201e);
+  --concerning: light-dark(#a03f27, #f0977b);
+  --marker: light-dark(#fbeec2, #4a4020);
+
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-document: Georgia, "Iowan Old Style", "Times New Roman", serif;
+
+  --radius-control: 6px;
+  --radius-panel: 12px;
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+blockquote {
+  margin: 0;
+  padding: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* --- Brand ------------------------------------------------------------- */
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.brand svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* --- Buttons ------------------------------------------------------------ */
+
+.button {
+  font: 600 13px/18px var(--font);
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 120ms, border-color 120ms;
+}
+.button:hover {
+  background: var(--wash);
+  border-color: var(--ink-soft);
+}
+.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.button.primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.link-button {
+  font: 600 12px/18px var(--font);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  border-radius: 2px;
+}
+.link-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+.icon-button:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+.icon-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* --- Views: one heading, one explanation, then whatever comes next ------- */
+
+.view-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.view-text {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.note {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ink-soft);
+}
+
+/* --- Risk marks ---------------------------------------------------------- */
+
+.mark {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex: none;
+  transform: rotate(45deg);
+  border: 1.75px solid var(--ink-soft);
+}
+.mark.concerning {
+  border-color: var(--concerning);
+  background: var(--concerning);
+}
+.mark.clear {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* --- Loading ------------------------------------------------------------- */
+
+.progress {
+  height: 2px;
+  margin-top: 16px;
+  overflow: hidden;
+  background: var(--line);
+  border-radius: 1px;
+}
+.progress::after {
+  content: "";
+  display: block;
+  width: 35%;
+  height: 100%;
+  background: var(--accent);
+  animation: scan 1.4s ease-in-out infinite alternate;
+}
+@keyframes scan {
+  from { transform: translateX(-20%); }
+  to { transform: translateX(210%); }
+}
+/* Appears only if the wait gets long enough to wonder about. */
+.slow-note {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ink-soft);
+  opacity: 0;
+  animation: appear 200ms 9s forwards;
+}
+@keyframes appear {
+  to { opacity: 1; }
+}
+
+/* --- Findings ------------------------------------------------------------ */
+
+.group-title {
+  margin-top: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.group-title.concerning {
+  color: var(--concerning);
+}
+.findings {
+  list-style: none;
+  margin-top: 4px;
+}
+.finding + .finding {
+  border-top: 1px solid var(--line);
+}
+.finding summary {
+  display: grid;
+  grid-template-columns: 16px 1fr 16px;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -8px;
+  padding: 9px 8px;
+  border-radius: var(--radius-control);
+  list-style: none;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.finding summary::-webkit-details-marker {
+  display: none;
+}
+.finding summary:hover {
+  background: var(--wash);
+}
+.finding summary:focus-visible {
+  outline-offset: -2px;
+}
+.finding summary .mark {
+  justify-self: center;
+}
+.finding summary svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-soft);
+  transition: transform 160ms var(--ease);
+}
+.finding details[open] summary svg {
+  transform: rotate(180deg);
+}
+.finding-body {
+  padding: 0 0 14px 24px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--ink-soft);
+}
+.finding blockquote {
+  margin: 10px 0 8px;
+  font: 13px/21px var(--font-document);
+  color: var(--ink);
+}
+.finding blockquote span {
+  padding: 2px 0;
+  background: var(--marker);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.finding .unquoted {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+  .progress::after {
+    width: 100%;
+    animation: none;
+  }
 }

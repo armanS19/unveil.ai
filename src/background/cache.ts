@@ -1,66 +1,66 @@
 /**
- * Per-URL cache of analysis results in chrome.storage.local.
+ * Analysis results, cached in chrome.storage.local for 30 days.
  *
- * ToS pages change rarely, so results are kept for 30 days — revisiting a
- * page is instant and costs no API call. Keys are normalized (no hash, no
- * tracking params) so shared links land on the same entry.
+ * Entries are keyed by a hash of the document's text, not by its URL:
+ *  - when a company edits its terms, the hash changes and we analyze again,
+ *    so an old result can never be shown for new wording;
+ *  - the same document at two URLs costs one API call;
+ *  - no record of which pages were visited is written to disk.
  */
 import type { AnalysisResult, CachedAnalysis } from "../shared/types";
 
-const CACHE_PREFIX = "cache:";
-const TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+/** Bump the version when the prompt or result shape changes. */
+const CACHE_PREFIX = "analysis:v2:";
+/** Entries written by 0.1.x, keyed by URL and in an older shape. */
+const LEGACY_PREFIX = "cache:";
+const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-const TRACKING_PARAMS = /^(utm_|gclid$|fbclid$|ref$|mc_)/;
-
-export function normalizeUrl(rawUrl: string): string {
-  try {
-    const url = new URL(rawUrl);
-    url.hash = "";
-    for (const param of [...url.searchParams.keys()]) {
-      if (TRACKING_PARAMS.test(param)) url.searchParams.delete(param);
-    }
-    url.searchParams.sort();
-    return url.toString();
-  } catch {
-    return rawUrl;
-  }
+async function cacheKey(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0"));
+  return CACHE_PREFIX + hex.join("");
 }
 
-function cacheKey(url: string): string {
-  return CACHE_PREFIX + normalizeUrl(url);
+function isFresh(entry: CachedAnalysis | undefined): entry is CachedAnalysis {
+  if (typeof entry?.analyzedAt !== "number") return false;
+  const age = Date.now() - entry.analyzedAt;
+  return age >= 0 && age <= TTL_MS;
 }
 
-export async function getCachedAnalysis(url: string): Promise<CachedAnalysis | null> {
-  const key = cacheKey(url);
-  const record = await chrome.storage.local.get(key);
-  const entry = record[key] as CachedAnalysis | undefined;
-  if (!entry) return null;
-  if (Date.now() - entry.analyzedAt > TTL_MS) {
-    await chrome.storage.local.remove(key);
-    return null;
-  }
-  return entry;
+export async function getCachedAnalysis(text: string): Promise<CachedAnalysis | null> {
+  const key = await cacheKey(text);
+  const entry = (await chrome.storage.local.get(key))[key] as CachedAnalysis | undefined;
+  return isFresh(entry) ? entry : null;
 }
 
 export async function setCachedAnalysis(
-  url: string,
+  text: string,
   result: AnalysisResult,
   analyzedAt: number,
 ): Promise<void> {
-  const entry: CachedAnalysis = { result, analyzedAt, url: normalizeUrl(url) };
-  await chrome.storage.local.set({ [cacheKey(url)]: entry });
+  const entry: CachedAnalysis = { result, analyzedAt };
+  await chrome.storage.local.set({ [await cacheKey(text)]: entry });
 }
 
-/** Drop expired entries so the cache doesn't grow unbounded. */
-export async function pruneExpired(): Promise<void> {
+async function removeEntries(
+  shouldRemove: (key: string, value: unknown) => boolean,
+): Promise<number> {
   const all = await chrome.storage.local.get(null);
-  const now = Date.now();
-  const expired = Object.entries(all)
-    .filter(
-      ([key, value]) =>
-        key.startsWith(CACHE_PREFIX) &&
-        now - ((value as CachedAnalysis)?.analyzedAt ?? 0) > TTL_MS,
-    )
-    .map(([key]) => key);
-  if (expired.length > 0) await chrome.storage.local.remove(expired);
+  const keys = Object.keys(all).filter(
+    (key) =>
+      key.startsWith(LEGACY_PREFIX) ||
+      (key.startsWith(CACHE_PREFIX) && shouldRemove(key, all[key])),
+  );
+  if (keys.length > 0) await chrome.storage.local.remove(keys);
+  return keys.length;
+}
+
+/** Drop expired and old-format entries so the cache can't grow without bound. */
+export function pruneCache(): Promise<number> {
+  return removeEntries((_key, value) => !isFresh(value as CachedAnalysis | undefined));
+}
+
+/** Drop every saved result. Returns how many there were. */
+export function clearCache(): Promise<number> {
+  return removeEntries(() => true);
 }

@@ -7,6 +7,10 @@ dist/
 *.pem
 *.zip
 
+# Test output
+test-results/
+playwright-report/
+
 # Environment / secrets
 .env
 .env.*

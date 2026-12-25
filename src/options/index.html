@@ -3,55 +3,69 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>unveil.ai — Settings</title>
+    <title>unveil.ai settings</title>
     <script type="module" src="./options.ts"></script>
   </head>
   <body>
-    <main class="card">
-      <header>
-        <div class="mark" aria-hidden="true"></div>
-        <div>
-          <h1>unveil.ai</h1>
-          <p class="tagline">Settings</p>
-        </div>
-      </header>
+    <main>
+      <header id="header"></header>
+      <h1>Settings</h1>
 
-      <section>
-        <h2>Google Gemini API key</h2>
-        <p class="hint">
-          Analysis runs directly from your browser against the Gemini API using
-          your own key. The key is stored in
-          <code>chrome.storage.local</code> on this device only — it is never
-          sent anywhere except
-          <code>generativelanguage.googleapis.com</code>. Create a free key in
-          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>.
+      <section aria-labelledby="key-title">
+        <h2 id="key-title">Gemini API key</h2>
+        <p>
+          unveil.ai reads documents with your own free key from Google.
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Create a key in Google AI Studio</a>,
+          then paste it here.
         </p>
-
-        <div class="field">
-          <input
-            id="api-key"
-            type="password"
-            placeholder="AIza…"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <button id="toggle-visibility" type="button" title="Show / hide">Show</button>
-        </div>
-
-        <div class="actions">
-          <button id="save" type="button" class="primary">Save key</button>
-          <button id="clear" type="button" class="ghost">Remove key</button>
-        </div>
-
-        <p id="status" class="status" role="status"></p>
+        <form id="key-form">
+          <label for="api-key">API key</label>
+          <div class="field">
+            <input id="api-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-status" />
+            <button id="toggle-visibility" type="button" class="button">Show</button>
+          </div>
+          <div class="actions">
+            <button id="save" type="submit" class="button primary">Save key</button>
+            <button id="remove" type="button" class="button" hidden>Remove key</button>
+          </div>
+          <p id="key-status" class="status" role="status"></p>
+        </form>
       </section>
 
-      <footer>
+      <section aria-labelledby="review-title">
+        <h2 id="review-title">Automatic review</h2>
+        <label class="check">
+          <input id="auto-analyze" type="checkbox" />
+          <span>
+            Review legal documents as soon as I open them
+            <small>
+              When this is off, unveil.ai asks first. Nothing is sent to Google
+              until you choose to review a page.
+            </small>
+          </span>
+        </label>
+      </section>
+
+      <section aria-labelledby="privacy-title">
+        <h2 id="privacy-title">Your data</h2>
         <p>
-          unveil.ai is an informational tool, not legal advice. It never blocks
-          or intercepts your clicks.
+          When a page is reviewed, its text, title and address go from your
+          browser straight to the Gemini API. Google’s terms for your key apply
+          to that text. On the free tier, Google may use it to improve its
+          products.
         </p>
-      </footer>
+        <p>
+          Your key and up to 30 days of results are stored in this browser only.
+          The key is not encrypted, so anyone who can use this computer account
+          could read it.
+        </p>
+        <div class="actions">
+          <button id="clear-results" type="button" class="button">Delete saved results</button>
+        </div>
+        <p id="results-status" class="status" role="status"></p>
+      </section>
+
+      <footer>unveil.ai is for information only. It is not legal advice.</footer>
     </main>
   </body>
 </html>

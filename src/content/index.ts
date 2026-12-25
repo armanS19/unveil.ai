@@ -1,126 +1,240 @@
 /**
- * unveil.ai content script.
+ * unveil.ai content script — runs on every page once it has loaded.
  *
- * Runs at document_idle on every page:
- *  1. Detect whether this looks like a ToS / privacy-policy page
- *     (re-checking briefly after load for late-appearing consent modals).
- *  2. If detected, extract the document text and ask the background worker
- *     to analyze it, then render the result in the inline overlay.
- *  3. Answer state/trigger requests from the toolbar popup.
+ *  1. Watch the page until it looks like a legal document (or time runs out).
+ *  2. Extract the text, ask the background worker to analyze it, and show the
+ *     result in the overlay.
+ *  3. Answer the toolbar popup's questions about this page.
  */
-import { detectLegalPage } from "./detect";
-import { extractDocumentText } from "./extract";
-import { Overlay } from "./overlay";
+import { countWords } from "../shared/text";
 import type {
+  AnalysisState,
   AnalyzeResponse,
   BackgroundRequest,
   ContentRequest,
   DetectionSignals,
+  ExtensionStatus,
   PageState,
 } from "../shared/types";
+import { detectLegalPage, findAgreeButton, mightBeLegalPage } from "./detect";
+import { extractDocumentText, type ExtractedDocument } from "./extract";
+import { clearClause, showClause } from "./locate";
+import { Overlay } from "./overlay";
 
-const overlay = new Overlay();
+/** Documents and consent dialogs often render after load; look for this long. */
+const WATCH_MS = 15_000;
+const RECHECK_MS = 800;
+/** Before reading, wait for text to stop changing — but not forever. */
+const SETTLE_INTERVAL_MS = 300;
+const SETTLE_MAX_MS = 3_000;
 
-const state: PageState = {
-  signals: {
-    urlMatch: false,
-    agreeButton: false,
-    textShape: "none",
-    score: 0,
-    detected: false,
-  },
-  status: "idle",
+const NO_SIGNALS: DetectionSignals = {
+  urlMatch: false,
+  titleMatch: false,
+  agreeButton: false,
+  textShape: "none",
+  score: 0,
+  detected: false,
 };
 
-let agreeButtonEl: HTMLElement | null = null;
-let analysisStarted = false;
+let signals = NO_SIGNALS;
+let analysis: AnalysisState = { status: "idle" };
+let stopWatching = () => {};
+/** Text of the document the current analysis is about. */
+let reviewedText = "";
+/** Goes up on every new page or analysis, so answers to old requests are dropped. */
+let currentRun = 0;
 
-async function analyzePage(options?: { force?: boolean; showOverlay?: boolean }) {
-  const force = options?.force ?? false;
-  const show = options?.showOverlay ?? true;
-  if (analysisStarted && !force) return;
-  analysisStarted = true;
+const overlay = new Overlay({
+  onRetry: () => void analyzePage(false),
+  onAnalyze: () => void analyzePage(false),
+  onOpenSettings: () => void ask({ type: "OPEN_OPTIONS" }),
+  onReload: () => location.reload(),
+  onShowClause: showClause,
+  onClose: clearClause,
+});
 
-  state.status = "loading";
-  if (show) overlay.showLoading(agreeButtonEl);
+function ask<T>(request: BackgroundRequest): Promise<T | undefined> {
+  return chrome.runtime.sendMessage<BackgroundRequest, T | undefined>(request);
+}
 
-  const doc = extractDocumentText();
-  const request: BackgroundRequest = {
-    type: "ANALYZE",
-    url: location.href,
-    title: document.title,
-    text: doc.text,
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function extractWhenSettled(): Promise<ExtractedDocument> {
+  let doc = extractDocumentText();
+  reviewedText = doc.text;
+  for (let waited = 0; waited < SETTLE_MAX_MS; waited += SETTLE_INTERVAL_MS) {
+    await sleep(SETTLE_INTERVAL_MS);
+    const next = extractDocumentText();
+    if (next.text === doc.text) break;
+    doc = next;
+    reviewedText = doc.text;
+  }
+  return doc;
+}
+
+async function requestAnalysis(doc: ExtractedDocument, force: boolean): Promise<AnalysisState> {
+  let response: AnalyzeResponse | undefined;
+  try {
+    response = await ask<AnalyzeResponse>({
+      type: "ANALYZE",
+      url: location.href,
+      title: document.title,
+      text: doc.text,
+      truncated: doc.truncated,
+      force,
+    });
+  } catch {
+    // After an update, this copy of the script is cut off from the extension
+    // and chrome.runtime.id disappears.
+    return { status: "error", error: chrome.runtime?.id ? "unknown" : "extension_reloaded" };
+  }
+  if (!response) return { status: "error", error: "unknown" };
+  if (!response.ok) return { status: "error", error: response.error, detail: response.detail };
+  return {
+    status: "done",
+    result: response.result,
+    fromCache: response.fromCache,
+    analyzedAt: response.analyzedAt,
     truncated: doc.truncated,
-    force,
+  };
+}
+
+/** @param requested true when the user asked, false when detection did */
+async function analyzePage(force: boolean, requested = true): Promise<void> {
+  if (analysis.status === "loading") return; // one request at a time
+  stopWatching();
+  const run = ++currentRun;
+  if (requested) overlay.reopen();
+
+  const update = (next: AnalysisState) => {
+    analysis = next;
+    overlay.render(next, findAgreeButton());
   };
 
-  let response: AnalyzeResponse;
   try {
-    response = (await chrome.runtime.sendMessage(request)) as AnalyzeResponse;
+    update({ status: "loading", wordCount: 0 });
+    const doc = await extractWhenSettled();
+    if (run !== currentRun) return;
+
+    update({ status: "loading", wordCount: countWords(doc.text) });
+    const outcome = await requestAnalysis(doc, force);
+    if (run !== currentRun) return; // the user has moved on to another page
+    update(outcome);
   } catch (err) {
-    response = {
-      ok: false,
-      error: "api_error",
-      message: err instanceof Error ? err.message : String(err),
-    };
+    console.error("[unveil.ai] review failed", err);
+    if (run === currentRun) update({ status: "error", error: "unknown" });
   }
+}
 
-  if (response.ok) {
-    state.status = "done";
-    state.result = response.result;
-    state.fromCache = response.fromCache;
-    state.error = undefined;
-    if (show) overlay.showResult(response.result, response.fromCache, agreeButtonEl);
+function checkPage(): boolean {
+  const looksLegal = mightBeLegalPage(document.body.textContent ?? "");
+  const text = looksLegal ? extractDocumentText().text : "";
+  signals = detectLegalPage(text, looksLegal ? findAgreeButton() : null);
+  return signals.detected;
+}
+
+async function onDetected(): Promise<void> {
+  const run = currentRun;
+  let status: ExtensionStatus | undefined;
+  try {
+    status = await ask<ExtensionStatus>({ type: "GET_STATUS" });
+  } catch {
+    return; // extension was reloaded; nothing useful to offer here
+  }
+  if (run !== currentRun || analysis.status !== "idle") return;
+  if (status?.autoAnalyze) {
+    void analyzePage(false, false);
   } else {
-    state.status = "error";
-    state.error = { error: response.error, message: response.message };
-    if (show) overlay.showError(response.error, response.message, agreeButtonEl);
+    overlay.offer(findAgreeButton());
   }
 }
 
-function runDetection(reason: string): DetectionSignals {
-  const { agreeButtonEl: button, ...signals } = detectLegalPage();
-  agreeButtonEl = button;
-  state.signals = signals;
-  console.debug(`[unveil.ai] detection (${reason})`, signals);
-  if (signals.detected) void analyzePage();
-  return signals;
-}
+/** Check now, then again whenever content is added, until found or timed out. */
+function watchPage(): void {
+  stopWatching();
+  if (checkPage()) return void onDetected();
 
-/** Popup asks for page state or triggers a manual analysis. */
-chrome.runtime.onMessage.addListener(
-  (message: ContentRequest, _sender, sendResponse) => {
-    switch (message.type) {
-      case "GET_PAGE_STATE":
-        sendResponse(state);
-        return false;
-      case "ANALYZE_PAGE":
-        // Manual trigger: analyze even if heuristics didn't fire.
-        void analyzePage({ force: message.force ?? false });
-        sendResponse(true);
-        return false;
-      default:
-        return false;
-    }
-  },
-);
-
-function main() {
-  if (runDetection("initial").detected) return;
-
-  // Consent modals often render after page load — watch for DOM additions
-  // for a short window and re-check, debounced.
-  let debounce: number | undefined;
-  const observer = new MutationObserver((mutations) => {
-    const addedNodes = mutations.reduce((n, m) => n + m.addedNodes.length, 0);
-    if (addedNodes === 0) return;
-    clearTimeout(debounce);
-    debounce = window.setTimeout(() => {
-      if (runDetection("mutation").detected) observer.disconnect();
-    }, 600);
+  let pending: number | undefined;
+  // Throttled rather than debounced: a page that never stops changing (a
+  // ticker, a video player) would push a debounced check back forever.
+  const observer = new MutationObserver(() => {
+    pending ??= window.setTimeout(() => {
+      pending = undefined;
+      if (!checkPage()) return;
+      stopWatching();
+      void onDetected();
+    }, RECHECK_MS);
   });
+  const timeout = window.setTimeout(() => stopWatching(), WATCH_MS);
+  stopWatching = () => {
+    observer.disconnect();
+    clearTimeout(timeout);
+    clearTimeout(pending);
+    stopWatching = () => {};
+  };
   observer.observe(document.body, { childList: true, subtree: true });
-  window.setTimeout(() => observer.disconnect(), 15_000);
 }
 
-main();
+/** The address without in-page anchors, but keeping "#/terms" style routes. */
+function documentAddress(): string {
+  const { origin, pathname, search, hash } = location;
+  return origin + pathname + search + (/^#!?\//.test(hash) ? hash : "");
+}
+
+/** Forget the last document and look for a new one. */
+function startOver(): void {
+  currentRun++;
+  signals = NO_SIGNALS;
+  analysis = { status: "idle" };
+  overlay.remove();
+  watchPage();
+}
+
+/**
+ * Single-page apps change documents without reloading this script. They change
+ * the address first and the content some time later, so the address alone says
+ * nothing: start over only once the reviewed text has gone. If it never goes
+ * (say, "?tab=2" on the same page), the result still applies and stays.
+ */
+function watchNavigation(): void {
+  let address = documentAddress();
+  let waiting: number | undefined;
+  // The Navigation API is newer than TypeScript's DOM types.
+  const { navigation } = window as { navigation?: EventTarget };
+  navigation?.addEventListener("currententrychange", () => {
+    if (documentAddress() === address) return;
+    address = documentAddress();
+    clearInterval(waiting);
+    if (analysis.status === "idle") return startOver();
+
+    const giveUpAt = Date.now() + WATCH_MS;
+    waiting = window.setInterval(() => {
+      const replaced = extractDocumentText().text !== reviewedText;
+      if (replaced || Date.now() > giveUpAt) clearInterval(waiting);
+      if (replaced) startOver();
+    }, SETTLE_INTERVAL_MS);
+  });
+}
+
+chrome.runtime.onMessage.addListener((message: ContentRequest, _sender, sendResponse) => {
+  switch (message.type) {
+    case "GET_PAGE_STATE":
+      sendResponse({ host: location.host, signals, analysis } satisfies PageState);
+      break;
+    case "ANALYZE_PAGE":
+      void analyzePage(message.force);
+      sendResponse(true);
+      break;
+    case "SHOW_CLAUSE":
+      sendResponse(showClause(message.quote));
+      break;
+  }
+  return false;
+});
+
+// XML and SVG pages have no body to watch.
+if (document.body) {
+  watchNavigation();
+  watchPage();
+}
